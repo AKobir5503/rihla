@@ -246,3 +246,6 @@ body.play:has(#demo-banner:not(.hidden)) .hud { top: 104px; }
 .flash-pts { display: inline-block; animation: pop .4s ease-out; }
 .hud-zone { transition: background .4s; }
 @media (prefers-reduced-motion: reduce) { .docked #app > *, .timer-fill.low, .flash-pts { animation: none; } }
+.guesses { margin-top: .75rem; border-top: 1px dashed var(--line); padding-top: .5rem; }
+.guess { margin-top: .35rem; gap: .4rem; }
+.guess select { width: auto; padding: .3rem .4rem; }

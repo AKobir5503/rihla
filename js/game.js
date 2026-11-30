@@ -97,9 +97,10 @@ function ask() {
   startTimer(secs, () => submit(input.value, true));
 }
 
-function startTimer(secs, onEnd) {
+function startTimer(secs, onEnd, leftMs = secs * 1000) {
   stopTimer();
-  S.deadline = Date.now() + secs * 1000;
+  S.timerSecs = secs; S.onTimeUp = onEnd;
+  S.deadline = Date.now() + leftMs;
   const fill = $("#timer-fill"), label = $("#time-left");
   const tick = () => {
     const left = Math.max(0, S.deadline - Date.now());
@@ -113,6 +114,9 @@ function startTimer(secs, onEnd) {
   S.timer = setInterval(tick, 100);
 }
 function stopTimer() { if (S.timer) clearInterval(S.timer); S.timer = null; }
+// The clock stops while the AI checks an answer, so a slow check never costs time.
+function pauseTimer() { const left = Math.max(0, S.deadline - Date.now()); stopTimer(); const l = $("#time-left"); if (l) l.textContent = "paused"; return left; }
+function resumeTimer(left) { if ($("#timer-fill")) startTimer(S.timerSecs, S.onTimeUp, left); }
 
 // Wrong guesses don't cost anything: the player keeps typing until a valid answer
 // lands or the timer runs out (then it's Lost, 0 points).
@@ -129,11 +133,21 @@ async function submit(raw, timedOut = false) {
     const m = matchAnswer(text, q.answers);
     if (m) { rank = m.answer.rank; matched = m.answer; }
     else if (!DEMO) {
-      const btn = $("#submit"); if (btn) { btn.disabled = true; btn.textContent = "Checking…"; }
+      const left = pauseTimer();
+      const btn = $("#submit"), input = $("#answer");
+      if (btn) { btn.disabled = true; btn.textContent = "Checking…"; }
+      if (input) input.readOnly = true;
       const j = await api.judge(q, text);
+      if (btn) { btn.disabled = false; btn.textContent = "Submit"; }
+      if (input) input.readOnly = false;
+      if (j.error) { // the check itself failed: don't count it as wrong, let them try again
+        S.busy = false; resumeTimer(left);
+        const box = $("#tries"); if (box) box.innerHTML = `<span class="nope-msg">Couldn't check that one. Press Submit again.</span> ${S.tries.map((t) => `<s>${esc(t)}</s>`).join(" ")}`;
+        return;
+      }
       rank = j.rank || "lost"; matched = j.answer || null;
       if (matched && !q.answers.some((a) => a.id === matched.id)) q.answers.push(matched); // remember for reveal + next time
-      if (btn) { btn.disabled = false; btn.textContent = "Submit"; }
+      if (rank === "lost") resumeTimer(left);
     }
   }
   S.busy = false;

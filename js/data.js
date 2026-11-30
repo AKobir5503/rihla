@@ -36,6 +36,7 @@ const demo = {
     return row;
   },
   async myAttempts(game, user) { return store.get("demoAttempts", []).filter((a) => a.game_id === game.id && a.user_id === user.id); },
+  async gameResults(gameId) { return store.get("demoAttempts", []).filter((a) => a.game_id === gameId).map((a) => a.results || []); },
   async leaderboard(game) { return leaderboardFrom(store.get("demoAttempts", []).filter((a) => a.game_id === game.id)); },
 
   // admin
@@ -110,12 +111,17 @@ const live = {
   async judge(question, text) {
     const c = await client();
     const { data, error } = await c.functions.invoke("judge", { body: { question_id: question.id, text } });
-    if (error || !data) return { rank: "lost", answer: null };
-    return data; // { rank, answer: {id,text,aliases,rank} | null }
+    if (error || !data) { console.error("judge failed", error); return { rank: "lost", answer: null, error: String(error?.message || "no response") }; }
+    if (data.error) console.error("judge error", data.error);
+    return data; // { rank, answer: {id,text,aliases,rank} | null, error? }
   },
   async saveAttempt(game, user, results, score) {
     const c = await client();
     return check(await c.from("attempts").insert({ game_id: game.id, user_id: user.id, score, results }).select().single());
+  },
+  async gameResults(gameId) { // every finished play's per-question results (admins use this to review wrong guesses)
+    const c = await client();
+    return check(await c.from("attempts").select("results").eq("game_id", gameId).limit(2000)).map((r) => r.results || []);
   },
   async myAttempts(game, user) {
     const c = await client();

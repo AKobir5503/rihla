@@ -2,6 +2,7 @@
 import { api, DEMO } from "./data.js";
 import { RANKS, RANK_ORDER, DEFAULT_TIMER_SECONDS } from "./config.js";
 import { $, esc, setupAuth } from "./ui.js";
+import { matchAnswer, normalize } from "./match.js";
 
 const root = $("#admin");
 
@@ -60,6 +61,22 @@ async function list() {
 // ---------------- editor ----------------
 function edit(game) {
   draft = game; dirty = false; render();
+  if (game.id !== "new") loadGuesses(game);
+}
+
+// Wrong guesses players typed (that aren't on the list yet), most common first, so admins can accept real answers the AI missed.
+async function loadGuesses(game) {
+  let plays = [];
+  try { plays = await api.gameResults(game.id); } catch { return; }
+  game.guesses = game.questions.map((q, qi) => {
+    const counts = new Map();
+    for (const results of plays) {
+      const r = results.find((x) => x.question_id === q.id) || results[qi];
+      for (const t of r?.tries || []) { const k = normalize(t); if (!k) continue; const e = counts.get(k) || { text: t, n: 0 }; e.n++; counts.set(k, e); }
+    }
+    return [...counts.values()].sort((a, b) => b.n - a.n);
+  });
+  if (draft === game) render();
 }
 
 function render() {
@@ -96,6 +113,11 @@ function render() {
     card.querySelector(".a-paste").onclick = () => card.querySelector(".paste-box").classList.toggle("hidden");
     card.querySelector(".paste-go").onclick = () => pasteAnswers(q, card.querySelector(".paste-text").value);
     card.querySelector(".a-ai").onclick = (e) => aiAnswers(q, e.target);
+    card.querySelectorAll("[data-guess]").forEach((b) => (b.onclick = () => {
+      const row = b.closest(".guess"), text = row.dataset.text;
+      q.answers.push({ text, aliases: [], rank: b.dataset.guess === "lost" ? "lost" : row.querySelector("select").value });
+      dirty = true; render(); toast(`Added "${text}". Save the game to apply it.`);
+    }));
     card.querySelectorAll("tr[data-a]").forEach((tr) => {
       const a = q.answers[Number(tr.dataset.a)];
       tr.querySelector(".a-text").oninput = (e) => { a.text = e.target.value; dirty = true; };
@@ -113,7 +135,7 @@ function qCard(q, qi) {
   <div class="qcard" data-q="${qi}">
     <div class="qhead"><b>Question ${qi + 1}</b><span><button class="link q-up" title="Move up">↑</button><button class="link q-del">Remove</button></span></div>
     <label>Question <textarea class="q-prompt" placeholder="Name a …">${esc(q.prompt)}</textarea></label>
-    <label>Where the Noor answer comes from (shown after playing) <input class="q-src" value="${esc(q.noor_source || "")}" placeholder="e.g. November newsletter, Halaqa recap: …" /></label>
+    <label>Newsletter notes: where the Noor answer comes from, plus any local names (shown after playing, and given to the AI judge) <input class="q-src" value="${esc(q.noor_source || "")}" placeholder="e.g. November newsletter, Halaqa recap: …" /></label>
     <p class="small muted">${counts.map(([r, n]) => `${esc(RANKS[r].label)}: ${n}`).join(" · ") || "No answers yet"}${noorCount !== 1 ? ` · <span class="error">Tip: mark exactly one answer as Noor</span>` : ""}</p>
     <table><thead><tr><th>Answer</th><th>Other spellings (comma separated)</th><th>Rank</th><th></th></tr></thead><tbody>
       ${q.answers.map((a, ai) => `<tr data-a="${ai}">
@@ -125,7 +147,20 @@ function qCard(q, qi) {
     <div class="row"><button class="a-add">+ Answer</button><button class="a-paste">Paste a list</button><button class="a-ai">Suggest answers with AI</button></div>
     <div class="paste-box hidden"><label>One answer per line. Optional: <code>answer | rank | spelling1, spelling2</code> (ranks: ${RANK_ORDER.join(", ")})<textarea class="paste-text" rows="6"></textarea></label><button class="primary paste-go">Add these answers</button></div>
     <p class="small muted">"Lost" rows are known wrong answers, so common wrong guesses are recognized instantly without asking the AI.</p>
+    ${guessBox(q, qi)}
   </div>`;
+}
+
+function guessBox(q, qi) {
+  const list = (draft.guesses?.[qi] || []).filter((g) => !matchAnswer(g.text, q.answers)).slice(0, 25);
+  if (!draft.guesses) return "";
+  if (!list.length) return `<p class="small muted">No unrecognized guesses from players yet.</p>`;
+  return `<details class="guesses" open><summary><b>Guesses players tried that didn't count</b> <span class="muted small">(${list.length})</span></summary>
+    <p class="small muted">If one is actually right (like a local masjid or MSA event the AI didn't know), add it with a rank. Future players get it instantly. Past scores don't change.</p>
+    ${list.map((g) => `<div class="guess row" data-text="${esc(g.text)}"><span><b>${esc(g.text)}</b> <span class="muted small">× ${g.n}</span></span>
+      <select>${RANK_ORDER.filter((r) => r !== "lost" && r !== "noor").map((r) => `<option value="${r}" ${r === "pathfinder" ? "selected" : ""}>${esc(RANKS[r].label)}</option>`).join("")}</select>
+      <button class="link" data-guess="add">Accept</button><button class="link" data-guess="lost">Mark wrong</button></div>`).join("")}
+  </details>`;
 }
 
 function pasteAnswers(q, txt) {
