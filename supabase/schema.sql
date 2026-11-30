@@ -159,3 +159,7 @@ revoke execute on function public.list_admins() from public, anon;
 revoke execute on function public.set_admin(text, boolean) from public, anon;
 grant execute on function public.list_admins() to authenticated;
 grant execute on function public.set_admin(text, boolean) to authenticated;
+
+-- allow games longer than 10 questions (the old limit capped scores at 1000)
+alter table public.attempts drop constraint if exists attempts_score_check;
+alter table public.attempts add constraint attempts_score_check check (score >= 0 and score <= 100000);
