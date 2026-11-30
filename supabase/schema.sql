@@ -143,6 +143,18 @@ begin
   update public.profiles set is_admin = make_admin where id = uid;
 end $$;
 
+-- every account, newest players first, so admins can pick someone to promote
+create or replace function public.list_users() returns table (email text, display_name text, is_admin boolean, plays bigint, last_played timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can see this.'; end if;
+  return query select u.email::text, p.display_name, p.is_admin, count(a.*), max(a.finished_at)
+    from public.profiles p join auth.users u on u.id = p.id left join public.attempts a on a.user_id = p.id
+    group by u.email, p.display_name, p.is_admin order by max(a.finished_at) desc nulls last, u.email;
+end $$;
+
+revoke execute on function public.list_users() from public, anon;
+grant execute on function public.list_users() to authenticated;
 revoke execute on function public.list_admins() from public, anon;
 revoke execute on function public.set_admin(text, boolean) from public, anon;
 grant execute on function public.list_admins() to authenticated;

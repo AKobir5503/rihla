@@ -70,8 +70,24 @@ async function adminsView() {
     ${err ? `<p class="error">${esc(err)}${/function|schema cache/i.test(err) ? " (the admin tools need a one-time database update: see the README)" : ""}</p>` : ""}
     <ul class="gamelist">${admins.map((a) => `<li><b>${esc(a.display_name || "")}</b> <span class="muted">${esc(a.email)}</span>
       ${a.email.toLowerCase() === (user.email || "").toLowerCase() ? `<span class="pill">you</span>` : `<button class="link" data-rm="${esc(a.email)}">Remove</button>`}</li>`).join("")}</ul>
-    <form id="add-admin" class="row"><input id="admin-email" type="email" placeholder="their.email@example.com" required style="flex:1;min-width:200px" /><button class="primary">Add admin</button></form>`;
+    <form id="add-admin" class="row"><input id="admin-email" type="email" placeholder="their.email@example.com" required style="flex:1;min-width:200px" /><button class="primary">Add admin</button></form>
+    <h2>Or pick from players</h2>
+    <input id="user-search" placeholder="Search by name or email" />
+    <ul class="gamelist" id="user-list"><li class="muted">Loading players…</li></ul>`;
   $("#back").onclick = list;
+  let users = [];
+  const drawUsers = () => {
+    const q = $("#user-search").value.trim().toLowerCase();
+    const shown = users.filter((u) => !u.is_admin && (!q || (u.email + " " + (u.display_name || "")).toLowerCase().includes(q))).slice(0, 50);
+    $("#user-list").innerHTML = shown.length ? shown.map((u) => `<li><b>${esc(u.display_name || "")}</b> <span class="muted">${esc(u.email)}</span>
+      <span class="muted small">${u.plays ? `${u.plays} play${u.plays > 1 ? "s" : ""}` : "hasn't played yet"}</span>
+      <button class="link" data-mk="${esc(u.email)}">Make admin</button></li>`).join("") : `<li class="muted">No matching players.</li>`;
+    $("#user-list").querySelectorAll("[data-mk]").forEach((b) => twoClick(b, "Click again to confirm", async () => {
+      try { await api.setAdmin(b.dataset.mk, true); toast(`${b.dataset.mk} is now an admin.`); adminsView(); } catch (er) { toast(er.message); }
+    }));
+  };
+  $("#user-search").oninput = drawUsers;
+  api.listUsers().then((u) => { users = u || []; drawUsers(); }).catch((e) => { $("#user-list").innerHTML = `<li class="error">${esc(e.message)}</li>`; });
   $("#add-admin").onsubmit = async (e) => {
     e.preventDefault(); const email = $("#admin-email").value.trim();
     try { await api.setAdmin(email, true); toast(`${email} is now an admin.`); adminsView(); } catch (er) { toast(er.message); }

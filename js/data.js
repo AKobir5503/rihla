@@ -42,6 +42,7 @@ const demo = {
   // admin
   async listAdmins() { const u = store.get("demoUser", null); return u ? [{ email: u.email, display_name: u.display_name }] : []; },
   async setAdmin() { throw new Error("Managing admins only works on the live site."); },
+  async listUsers() { const u = store.get("demoUser", null); return u ? [{ email: u.email, display_name: u.display_name, is_admin: true, plays: store.get("demoAttempts", []).length, last_played: null }] : []; },
   async listGames() { return demo.games(); },
   async saveGame(game) {
     const gs = demo.games();
@@ -136,6 +137,7 @@ const live = {
 
   // admin
   async listAdmins() { const c = await client(); return check(await c.rpc("list_admins")); },
+  async listUsers() { const c = await client(); return check(await c.rpc("list_users")); },
   async setAdmin(email, makeAdmin) { const c = await client(); const { error } = await c.rpc("set_admin", { target_email: email, make_admin: makeAdmin }); if (error) throw new Error(error.message); },
   // admin
   async listGames() {
