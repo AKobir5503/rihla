@@ -38,7 +38,9 @@ Costs: GitHub Pages and Supabase's free plan are $0. Claude is the only cost: at
    ```
 
 ### Give someone dashboard access
-Same SQL as step 5 with their email. Remove access with `is_admin = false`.
+Dashboard → **Manage admins**. Ask them to sign up in the game first, then type their email and click **Add admin**. Remove someone with **Remove** (you can't remove the last admin).
+
+If you set Rihla up before this screen existed, run this once in Supabase's SQL Editor: copy the block under "manage admins from the dashboard" at the end of `supabase/schema.sql`, paste it, and click Run.
 
 ## Making a game
 Dashboard → New game → add questions. For each question, either type answers, paste a list (`answer | rank | spelling1, spelling2`), or press **Suggest answers with AI**, then fix ranks and mark one answer **Noor** (from the newsletter). Add a few **Lost** answers (common wrong guesses) so they're recognized instantly. Tick **Published** and set the date. Players always get the newest published game dated today or earlier; share a specific one with `?game=ID` (use the Preview link).

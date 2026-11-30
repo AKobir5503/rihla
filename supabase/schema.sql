@@ -124,3 +124,26 @@ grant insert on public.attempts to authenticated;
 grant usage on all sequences in schema public to authenticated;
 grant execute on function public.is_admin() to anon, authenticated;
 
+-- ---------- manage admins from the dashboard (admins only) ----------
+create or replace function public.list_admins() returns table (email text, display_name text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can see this.'; end if;
+  return query select u.email::text, p.display_name from public.profiles p join auth.users u on u.id = p.id where p.is_admin order by u.email;
+end $$;
+
+create or replace function public.set_admin(target_email text, make_admin boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare uid uuid;
+begin
+  if not public.is_admin() then raise exception 'Only admins can change admins.'; end if;
+  select id into uid from auth.users where lower(email) = lower(trim(target_email));
+  if uid is null then raise exception 'No account with that email yet. Ask them to sign up in the game first.'; end if;
+  if not make_admin and (select count(*) from public.profiles where is_admin) <= 1 then raise exception 'You can''t remove the last admin.'; end if;
+  update public.profiles set is_admin = make_admin where id = uid;
+end $$;
+
+revoke execute on function public.list_admins() from public, anon;
+revoke execute on function public.set_admin(text, boolean) from public, anon;
+grant execute on function public.list_admins() to authenticated;
+grant execute on function public.set_admin(text, boolean) to authenticated;

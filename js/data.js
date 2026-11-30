@@ -40,6 +40,8 @@ const demo = {
   async leaderboard(game) { return leaderboardFrom(store.get("demoAttempts", []).filter((a) => a.game_id === game.id)); },
 
   // admin
+  async listAdmins() { const u = store.get("demoUser", null); return u ? [{ email: u.email, display_name: u.display_name }] : []; },
+  async setAdmin() { throw new Error("Managing admins only works on the live site."); },
   async listGames() { return demo.games(); },
   async saveGame(game) {
     const gs = demo.games();
@@ -132,6 +134,9 @@ const live = {
     return check(await c.from("leaderboard").select("display_name, score, attempts, finished_at").eq("game_id", game.id).order("score", { ascending: false }).order("finished_at").limit(100));
   },
 
+  // admin
+  async listAdmins() { const c = await client(); return check(await c.rpc("list_admins")); },
+  async setAdmin(email, makeAdmin) { const c = await client(); const { error } = await c.rpc("set_admin", { target_email: email, make_admin: makeAdmin }); if (error) throw new Error(error.message); },
   // admin
   async listGames() {
     const c = await client();

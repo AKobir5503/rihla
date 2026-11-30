@@ -43,7 +43,7 @@ async function list() {
   root.innerHTML = `<p class="muted">Loading…</p>`;
   games = await api.listGames();
   root.innerHTML = `
-    <div class="qhead"><h1>Games</h1><button class="primary" id="new">New game</button></div>
+    <div class="qhead"><h1>Games</h1><span><button class="link" id="admins">Manage admins</button><button class="primary" id="new">New game</button></span></div>
     <p class="muted small">Players get the newest <b>published</b> game whose date is today or earlier. Share a specific game with <code>?game=ID</code>.</p>
     ${games.length ? `<ul class="gamelist">${games.map((g) => `
       <li><b>${esc(g.title)}</b> <span class="muted">${esc(g.play_date || "no date")} · ${g.questions.length} questions</span>
@@ -51,10 +51,33 @@ async function list() {
         <button class="link" data-edit="${esc(g.id)}">Edit</button>
         <a class="link" href="./?game=${encodeURIComponent(g.id)}" target="_blank">Preview</a>
         <button class="link" data-del="${esc(g.id)}">Delete</button></li>`).join("")}</ul>` : `<p>No games yet.</p>`}`;
+  $("#admins").onclick = adminsView;
   $("#new").onclick = () => edit({ id: "new", title: "", play_date: new Date().toLocaleDateString("en-CA"), timer_seconds: DEFAULT_TIMER_SECONDS, published: false, questions: [blankQuestion()] });
   root.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => edit(structuredClone(games.find((g) => String(g.id) === b.dataset.edit)))));
   root.querySelectorAll("[data-del]").forEach((b) => twoClick(b, "Click again to delete game + leaderboard", async () => {
     await api.deleteGame(b.dataset.del); list();
+  }));
+}
+
+// ---------------- admins ----------------
+async function adminsView() {
+  root.innerHTML = `<p class="muted">Loading…</p>`;
+  let admins = [], err = "";
+  try { admins = await api.listAdmins(); } catch (e) { err = e.message; }
+  root.innerHTML = `
+    <div class="qhead"><h1>Admins</h1><button class="link" id="back">← All games</button></div>
+    <p class="muted small">Admins can open this dashboard, make games and manage other admins. To add someone, they first sign up in the game with their email, then you add that email here.</p>
+    ${err ? `<p class="error">${esc(err)}${/function|schema cache/i.test(err) ? " (the admin tools need a one-time database update: see the README)" : ""}</p>` : ""}
+    <ul class="gamelist">${admins.map((a) => `<li><b>${esc(a.display_name || "")}</b> <span class="muted">${esc(a.email)}</span>
+      ${a.email.toLowerCase() === (user.email || "").toLowerCase() ? `<span class="pill">you</span>` : `<button class="link" data-rm="${esc(a.email)}">Remove</button>`}</li>`).join("")}</ul>
+    <form id="add-admin" class="row"><input id="admin-email" type="email" placeholder="their.email@example.com" required style="flex:1;min-width:200px" /><button class="primary">Add admin</button></form>`;
+  $("#back").onclick = list;
+  $("#add-admin").onsubmit = async (e) => {
+    e.preventDefault(); const email = $("#admin-email").value.trim();
+    try { await api.setAdmin(email, true); toast(`${email} is now an admin.`); adminsView(); } catch (er) { toast(er.message); }
+  };
+  root.querySelectorAll("[data-rm]").forEach((b) => twoClick(b, "Click again to remove", async () => {
+    try { await api.setAdmin(b.dataset.rm, false); toast(`Removed ${b.dataset.rm}.`); adminsView(); } catch (er) { toast(er.message); }
   }));
 }
 
